@@ -1,0 +1,77 @@
+name: Terraform Landing Zone Apply
+
+on:
+  workflow_call:
+    inputs:
+      azure_subscription_id:
+        description: Azure subscription ID where resources will be provisioned.
+        required: true
+        type: string
+      tf_working_directory:
+        description: Path to the Terraform working directory.
+        required: true
+        type: string
+      tf_state_resource_group:
+        description: Resource group containing the Terraform state storage account.
+        required: true
+        type: string
+      tf_state_storage_account:
+        description: Azure Storage account containing the Terraform state.
+        required: true
+        type: string
+      tf_state_container:
+        description: Blob container containing the Terraform state file.
+        required: false
+        type: string
+        default: "tfstate"
+      tf_state_key:
+        description: Name of the Terraform state blob.
+        required: false
+        type: string
+        default: "lztest.tfstate"
+    secrets:
+      AZURE_CREDENTIALS:
+        required: true
+      TF_VAR_sql_administrator_password:
+        required: true
+
+jobs:
+  terraform_apply:
+    runs-on: ubuntu-latest
+    env:
+      TF_VAR_sql_administrator_password: ${{ secrets.TF_VAR_sql_administrator_password }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Login to Azure
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+          subscription-id: ${{ inputs.azure_subscription_id }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.13.5"
+
+      - name: Download Terraform plan artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: terraform-plan
+          path: ${{ inputs.tf_working_directory }}
+
+      - name: Initialize Terraform with Azure Storage backend
+        working-directory: ${{ inputs.tf_working_directory }}
+        run: |
+          terraform init -input=false -reconfigure \
+            -backend-config="resource_group_name=${{ inputs.tf_state_resource_group }}" \
+            -backend-config="storage_account_name=${{ inputs.tf_state_storage_account }}" \
+            -backend-config="container_name=${{ inputs.tf_state_container }}" \
+            -backend-config="key=${{ inputs.tf_state_key }}" \
+            -backend-config="subscription_id=${{ inputs.azure_subscription_id }}" \
+            -backend-config="use_azuread_auth=true"
+
+      - name: Apply Terraform plan
+        working-directory: ${{ inputs.tf_working_directory }}
+        run: terraform apply -input=false -auto-approve plan.tfplan

@@ -1,0 +1,24 @@
+resource_group_name = "lztest-rg"
+environment = "test"
+location = "westeurope"
+landing_zone_prefix = "lztest"
+sql_administrator_login = "sqladminuser"
+# sql_administrator_password should be supplied securely in Terraform Cloud, Azure DevOps, GitHub Actions, or as an environment variable.
+# sql_administrator_password = "P@ssw0rd!ReplaceThis"
+sql_managed_instance_name = "lztest-mi"
+dms_service_name = "lztest-dms"
+storage_sku_name = "LRS"
+log_analytics_sku_name = "PerGB2018"
+log_analytics_retention_days = 30
+vnet_name = "lztest-vnet"
+vnet_address_space = "10.0.0.0/16"
+sql_mi_subnet_name = "sqlmi-subnet"
+dms_subnet_name = "dms-subnet"
+sql_mi_subnet_prefix = "10.0.1.0/24"
+dms_subnet_prefix = "10.0.2.0/24"
+private_dns_zone_name = "privatelink.database.windows.net"
+sql_sku_name = "GP_Gen5"
+sql_vcores = 8
+sql_storage_size_gb = 128
+sql_auto_backup_retention_days = 7
+dms_sku_name = "Standard_2vCores"

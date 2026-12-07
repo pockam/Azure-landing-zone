@@ -1,0 +1,70 @@
+name: Terraform Landing Zone Destroy
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_destroy:
+        description: "Tapez DESTROY pour confirmer la destruction"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  destroy:
+    name: Destroy landing zone
+    runs-on: ubuntu-latest
+    environment: test-destroy
+
+    steps:
+      - name: Vérifier la confirmation
+        shell: bash
+        run: |
+          if [ "${{ inputs.confirm_destroy }}" != "DESTROY" ]; then
+            echo "Destruction annulée: vous devez saisir exactement DESTROY."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Login to Azure
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.13.5"
+
+      - name: Initialize Terraform with Azure Storage backend
+        working-directory: infra/terraform
+        env:
+          TF_VAR_sql_administrator_password: ${{ secrets.TF_VAR_SQL_ADMINISTRATOR_PASSWORD }}
+        run: |
+          terraform init -input=false -reconfigure \
+            -backend-config="resource_group_name=lztest-tfstate-rg" \
+            -backend-config="storage_account_name=lztesttfstate" \
+            -backend-config="container_name=tfstate" \
+            -backend-config="key=lztest.tfstate" \
+            -backend-config="subscription_id=${{ secrets.AZURE_SUBSCRIPTION_ID }}" \
+            -backend-config="use_azuread_auth=true"
+
+      - name: Validate Terraform configuration
+        working-directory: infra/terraform
+        run: terraform validate
+
+      - name: Plan destruction
+        working-directory: infra/terraform
+        env:
+          TF_VAR_sql_administrator_password: ${{ secrets.TF_VAR_SQL_ADMINISTRATOR_PASSWORD }}
+        run: terraform plan -destroy -out=destroy.tfplan
+
+      - name: Apply destruction plan
+        working-directory: infra/terraform
+        env:
+          TF_VAR_sql_administrator_password: ${{ secrets.TF_VAR_SQL_ADMINISTRATOR_PASSWORD }}
+        run: terraform apply -input=false -auto-approve destroy.tfplan

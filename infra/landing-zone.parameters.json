@@ -1,0 +1,57 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "environment": {
+      "value": "test"
+    },
+    "location": {
+      "value": "westeurope"
+    },
+    "landingZonePrefix": {
+      "value": "lztest"
+    },
+    "sqlAdministratorLogin": {
+      "value": "sqladminuser"
+    },
+    "sqlAdministratorPassword": {
+      "value": "<secure-password-from-keyvault-or-pipeline>"
+    },
+    "sqlManagedInstanceName": {
+      "value": "lztest-mi"
+    },
+    "dmsServiceName": {
+      "value": "lztest-dms"
+    },
+    "storageSku": {
+      "value": "Standard_LRS"
+    },
+    "logAnalyticsSku": {
+      "value": "PerGB2018"
+    },
+    "logAnalyticsRetentionDays": {
+      "value": 30
+    },
+    "vnetName": {
+      "value": "lztest-vnet"
+    },
+    "vnetAddressPrefix": {
+      "value": "10.0.0.0/16"
+    },
+    "sqlMiSubnetName": {
+      "value": "sqlmi-subnet"
+    },
+    "dmsSubnetName": {
+      "value": "dms-subnet"
+    },
+    "sqlMiSubnetPrefix": {
+      "value": "10.0.1.0/24"
+    },
+    "dmsSubnetPrefix": {
+      "value": "10.0.2.0/24"
+    },
+    "privateDnsZoneName": {
+      "value": "privatelink.database.windows.net"
+    }
+  }
+}

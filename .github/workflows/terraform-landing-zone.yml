@@ -1,0 +1,144 @@
+name: Terraform Landing Zone Plan
+
+on:
+  workflow_call:
+    inputs:
+      azure_subscription_id:
+        description: Azure subscription ID where resources will be provisioned.
+        required: true
+        type: string
+      resource_group_name:
+        description: Name of the Azure resource group to create or use.
+        required: true
+        type: string
+      location:
+        description: Azure region for deployment.
+        required: true
+        type: string
+      tf_working_directory:
+        description: Path to the Terraform working directory.
+        required: true
+        type: string
+      tf_state_resource_group:
+        description: Resource group containing the Terraform state storage account.
+        required: true
+        type: string
+      tf_state_storage_account:
+        description: Azure Storage account containing the Terraform state.
+        required: true
+        type: string
+      tf_state_container:
+        description: Blob container containing the Terraform state file.
+        required: false
+        type: string
+        default: "tfstate"
+      tf_state_key:
+        description: Name of the Terraform state blob.
+        required: false
+        type: string
+        default: "lztest.tfstate"
+      landing_zone_prefix:
+        description: Prefix used for naming landing zone resources.
+        required: false
+        type: string
+        default: "lztest"
+      environment:
+        description: Environment tag value.
+        required: false
+        type: string
+        default: "test"
+      sql_managed_instance_name:
+        description: Azure SQL Managed Instance name.
+        required: false
+        type: string
+        default: "lztest-mi"
+      dms_service_name:
+        description: Azure Database Migration Service instance name.
+        required: false
+        type: string
+        default: "lztest-dms"
+      log_analytics_retention_days:
+        description: Retention period for Log Analytics workspace.
+        required: false
+        type: number
+        default: 30
+    secrets:
+      AZURE_CREDENTIALS:
+        required: true
+      TF_VAR_sql_administrator_password:
+        required: true
+
+jobs:
+  terraform_plan:
+    runs-on: ubuntu-latest
+    env:
+      TF_VAR_sql_administrator_password: ${{ secrets.TF_VAR_sql_administrator_password }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Login to Azure
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+          subscription-id: ${{ inputs.azure_subscription_id }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.13.5"
+
+      - name: Bootstrap Terraform state storage
+        shell: bash
+        run: |
+          az group create --name "${{ inputs.tf_state_resource_group }}" --location "${{ inputs.location }}" --only-show-errors
+          az storage account create \
+            --name "${{ inputs.tf_state_storage_account }}" \
+            --resource-group "${{ inputs.tf_state_resource_group }}" \
+            --location "${{ inputs.location }}" \
+            --sku Standard_LRS \
+            --kind StorageV2 \
+            --https-only true \
+            --min-tls-version TLS1_2 \
+            --allow-shared-key-access false \
+            --allow-blob-public-access false \
+            --only-show-errors
+          az storage container create \
+            --name "${{ inputs.tf_state_container }}" \
+            --account-name "${{ inputs.tf_state_storage_account }}" \
+            --auth-mode login \
+            --only-show-errors
+
+      - name: Initialize Terraform with Azure Storage backend
+        working-directory: ${{ inputs.tf_working_directory }}
+        run: |
+          terraform init -input=false -reconfigure \
+            -backend-config="resource_group_name=${{ inputs.tf_state_resource_group }}" \
+            -backend-config="storage_account_name=${{ inputs.tf_state_storage_account }}" \
+            -backend-config="container_name=${{ inputs.tf_state_container }}" \
+            -backend-config="key=${{ inputs.tf_state_key }}" \
+            -backend-config="subscription_id=${{ inputs.azure_subscription_id }}" \
+            -backend-config="use_azuread_auth=true"
+
+      - name: Validate Terraform configuration
+        working-directory: ${{ inputs.tf_working_directory }}
+        run: terraform validate
+
+      - name: Run Terraform plan
+        working-directory: ${{ inputs.tf_working_directory }}
+        run: |
+          terraform plan \
+            -out=plan.tfplan \
+            -var="resource_group_name=${{ inputs.resource_group_name }}" \
+            -var="location=${{ inputs.location }}" \
+            -var="landing_zone_prefix=${{ inputs.landing_zone_prefix }}" \
+            -var="environment=${{ inputs.environment }}" \
+            -var="sql_managed_instance_name=${{ inputs.sql_managed_instance_name }}" \
+            -var="dms_service_name=${{ inputs.dms_service_name }}" \
+            -var="log_analytics_retention_days=${{ inputs.log_analytics_retention_days }}"
+
+      - name: Upload Terraform plan artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plan
+          path: ${{ inputs.tf_working_directory }}/plan.tfplan

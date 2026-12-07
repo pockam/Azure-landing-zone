@@ -1,0 +1,39 @@
+name: Terraform Landing Zone Execute
+
+on:
+  workflow_dispatch:
+
+jobs:
+  plan:
+    uses: ./.github/workflows/terraform-landing-zone.yml
+    with:
+      azure_subscription_id: "${{ secrets.AZURE_SUBSCRIPTION_ID }}"
+      resource_group_name: "lztest-rg"
+      location: "westeurope"
+      tf_working_directory: "infra/terraform"
+      tf_state_resource_group: "lztest-tfstate-rg"
+      tf_state_storage_account: "lztesttfstate"
+      tf_state_container: "tfstate"
+      tf_state_key: "lztest.tfstate"
+      landing_zone_prefix: "lztest"
+      environment: "test"
+      sql_managed_instance_name: "lztest-mi"
+      dms_service_name: "lztest-dms"
+      log_analytics_retention_days: 30
+    secrets:
+      AZURE_CREDENTIALS: ${{ secrets.AZURE_CREDENTIALS }}
+      TF_VAR_sql_administrator_password: ${{ secrets.TF_VAR_SQL_ADMINISTRATOR_PASSWORD }}
+
+  apply:
+    needs: plan
+    uses: ./.github/workflows/terraform-landing-zone-apply.yml
+    with:
+      azure_subscription_id: "${{ secrets.AZURE_SUBSCRIPTION_ID }}"
+      tf_working_directory: "infra/terraform"
+      tf_state_resource_group: "lztest-tfstate-rg"
+      tf_state_storage_account: "lztesttfstate"
+      tf_state_container: "tfstate"
+      tf_state_key: "lztest.tfstate"
+    secrets:
+      AZURE_CREDENTIALS: ${{ secrets.AZURE_CREDENTIALS }}
+      TF_VAR_sql_administrator_password: ${{ secrets.TF_VAR_SQL_ADMINISTRATOR_PASSWORD }}
